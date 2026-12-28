@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiet Brew — Minimal Coffee Focus Timer</title>
+
+  <!-- Google Fonts: Editorial Serif + Thermal Monospace + Clean UI Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@300;400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --paper-bg: #F6F1E7;
+      --paper-card: #FBF8F1;
+      --paper-subtle: #EFE8DA;
+      --espresso: #2B211C;
+      --espresso-soft: #5C4B42;
+      --taupe: #8B7B6E;
+      --border-warm: #DDD3C3;
+      --accent-roast: #8C5A3C;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: var(--paper-bg);
+      color: var(--espresso);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-serif-display {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+    }
+
+    .font-mono-receipt {
+      font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Subtle warm paper grain overlay */
+    .paper-grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.35;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.14'/%3E%3C/svg%3E");
+    }
+
+    /* Thermal receipt serrated edges */
+    .receipt-paper {
+      position: relative;
+      background: #FCF9F2;
+      box-shadow: 0 14px 36px -14px rgba(43, 33, 28, 0.14), 0 2px 6px rgba(43, 33, 28, 0.05);
+    }
+
+    .receipt-paper::before,
+    .receipt-paper::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 10px;
+      background-size: 14px 10px;
+      background-repeat: repeat-x;
+    }
+
+    .receipt-paper::before {
+      top: -9px;
+      background-image: linear-gradient(135deg, transparent 50%, #FCF9F2 50%),
+                        linear-gradient(225deg, transparent 50%, #FCF9F2 50%);
+    }
+
+    .receipt-paper::after {
+      bottom: -9px;
+      background-image: linear-gradient(45deg, transparent 50%, #FCF9F2 50%),
+                        linear-gradient(315deg, transparent 50%, #FCF9F2 50%);
+      transform: rotate(180deg);
+    }
+
+    /* Receipt printing slide-down animation */
+    @keyframes printReceipt {
+      0% {
+        opacity: 0;
+        transform: translateY(-28px);
+        clip-path: inset(0 0 85% 0);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0);
+        clip-path: inset(0 0 0 0);
+      }
+    }
+
+    .animate-print {
+      animation: printReceipt 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Gentle fade transition */
+    @keyframes softFadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-fade-in {
+      animation: softFadeIn 0.5s ease-out forwards;
+    }
+
+    /* Coffee drip animation */
+    @keyframes coffeeDrip {
+      0% { transform: translateY(0); opacity: 0; }
+      15% { opacity: 0.85; }
+      85% { opacity: 0.85; }
+      100% { transform: translateY(72px); opacity: 0; }
+    }
+
+    .drip-drop {
+      animation: coffeeDrip 1.7s cubic-bezier(0.4, 0, 0.8, 1) infinite;
+    }
+
+    /* Gentle steam animation for hot drinks */
+    @keyframes steamRise {
+      0% { transform: translateY(6px) scaleX(0.95); opacity: 0; }
+      40% { opacity: 0.38; }
+      100% { transform: translateY(-16px) scaleX(1.08); opacity: 0; }
+    }
+
+    .steam-wisp-1 { animation: steamRise 3.2s ease-in-out infinite; }
+    .steam-wisp-2 { animation: steamRise 3.8s ease-in-out 1.1s infinite; }
+
+    /* Minimal barcode bars */
+    .barcode {
+      height: 26px;
+      background: repeating-linear-gradient(
+        90deg,
+        #2B211C 0px, #2B211C 2px,
+        transparent 2px, transparent 4px,
+        #2B211C 4px, #2B211C 5px,
+        transparent 5px, transparent 8px,
+        #2B211C 8px, #2B211C 11px,
+        transparent 11px, transparent 13px,
+        #2B211C 13px, #2B211C 14px,
+        transparent 14px, transparent 17px
+      );
+      opacity: 0.65;
+    }
+
+    /* Subtle stamp effect for READY */
+    @keyframes stampIn {
+      0% { opacity: 0; transform: scale(1.35) rotate(-10deg); }
+      100% { opacity: 0.88; transform: scale(1) rotate(-6deg); }
+    }
+
+    .stamp-ready {
+      animation: stampIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Hide number input spinners */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+  <link rel="stylesheet" href="tailwind.css" />
+</head>
+<body class="relative selection:bg-[#DDD3C3] selection:text-[#2B211C]">
+  <!-- Paper grain texture -->
+  <div class="paper-grain" aria-hidden="true"></div>
+
+  <!-- Main Container -->
+  <div id="appShell" class="relative z-10 min-h-screen flex flex-col items-center justify-center px-4 py-8 sm:py-12 transition-all duration-300">
+
+    <!-- Minimal Top Header -->
+    <header class="w-full max-w-2xl flex items-center justify-between mb-8 sm:mb-10">
+      <div class="flex items-baseline gap-2.5">
+        <h1 class="font-serif-display text-2xl sm:text-3xl font-medium tracking-wide text-[#2B211C]">Quiet Brew</h1>
+        <span class="text-xs font-mono-receipt uppercase tracking-[0.2em] text-[#8B7B6E] hidden sm:inline">focus counter</span>
+      </div>
+
+      <!-- Subtle Chime Toggle -->
+      <button
+        id="chimeToggleBtn"
+        type="button"
+        class="group flex items-center gap-2 px-3 py-1.5 rounded-full border border-[#DDD3C3] bg-[#FBF8F1]/80 hover:border-[#B8A996] text-xs font-mono-receipt text-[#5C4B42] transition-colors"
+        title="Toggle gentle completion chime"
+      >
+        <span id="chimeDot" class="w-1.5 h-1.5 rounded-full bg-[#8C5A3C] transition-colors"></span>
+        <span id="chimeLabel">Chime On</span>
+      </button>
+    </header>
+
+    <!-- ========================================================= -->
+    <!-- STEP 1: ORDER SCREEN ("Which coffee?" / "What else?")     -->
+    <!-- ========================================================= -->
+    <main id="orderView" class="w-full max-w-2xl animate-fade-in">
+      <div class="rounded-2xl border border-[#DDD3C3] bg-[#FBF8F1]/90 p-6 sm:p-9 shadow-[0_10px_30px_-15px_rgba(43,33,28,0.08)]">
+
+        <!-- Section 1: Which coffee? -->
+        <section class="mb-8">
+          <div class="flex items-baseline justify-between mb-4">
+            <h2 class="font-serif-display text-2xl sm:text-[26px] font-medium text-[#2B211C]">Which coffee?</h2>
+            <span class="text-[11px] font-mono-receipt uppercase tracking-widest text-[#8B7B6E]">Select one</span>
+          </div>
+
+          <div id="coffeeGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <hr class="border-[#E6DDD0] my-7" />
+
+        <!-- Section 2: What else? -->
+        <section class="mb-8">
+          <div class="flex items-baseline justify-between mb-3.5">
+            <h2 class="font-serif-display text-2xl font-medium text-[#2B211C]">What else?</h2>
+            <span class="text-[11px] font-mono-receipt uppercase tracking-widest text-[#8B7B6E]">Optional</span>
+          </div>
+
+          <div id="addonsContainer" class="flex flex-wrap gap-2">
+            <!-- Populated by JS -->
+          </div>
+        </section>
+
+        <hr class="border-[#E6DDD0] my-7" />
+
+        <!-- Section 3: Focus Duration -->
+        <section class="mb-9">
+          <div class="flex items-baseline justify-between mb-3.5">
+            <h2 class="font-serif-display text-2xl font-medium text-[#2B211C]">Brew time</h2>
+            <span class="text-[11px] font-mono-receipt uppercase tracking-widest text-[#8B7B6E]">Minutes</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="durationChips" class="flex flex-wrap gap-2">
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- Custom Minutes Input -->
+            <div class="flex items-center rounded-full border border-[#DDD3C3] bg-[#F6F1E7]/70 px-3.5 py-1.5 focus-within:border-[#8C5A3C] transition-colors">
+              <input
+                id="customMinutesInput"
+                type="number"
+                min="1"
+                max="180"
+                placeholder="Custom"
+                class="w-16 bg-transparent text-xs font-mono-receipt text-[#2B211C] placeholder-[#9C8C7E] focus:outline-none text-center"
+                aria-label="Custom focus minutes"
+              />
+              <span class="text-[11px] font-mono-receipt text-[#8B7B6E] ml-1">min</span>
+            </div>
+          </div>
+        </section>
+
+        <hr class="border-[#E6DDD0] my-7" />
+
+        <!-- Section 4: Sipping Break -->
+        <section class="mb-9">
+          <div class="flex items-baseline justify-between mb-3.5">
+            <h2 class="font-serif-display text-2xl font-medium text-[#2B211C]">Sipping break</h2>
+            <span class="text-[11px] font-mono-receipt uppercase tracking-widest text-[#8B7B6E]">After brew</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="breakChips" class="flex flex-wrap gap-2">
+              <!-- Populated by JS -->
+            </div>
+
+            <!-- Custom Break Input -->
+            <div class="flex items-center rounded-full border border-[#DDD3C3] bg-[#F6F1E7]/70 px-3.5 py-1.5 focus-within:border-[#7D8E74] transition-colors">
+              <input
+                id="customBreakInput"
+                type="number"
+                min="1"
+                max="60"
+                placeholder="Custom"
+                class="w-16 bg-transparent text-xs font-mono-receipt text-[#2B211C] placeholder-[#9C8C7E] focus:outline-none text-center"
+                aria-label="Custom break minutes"
+              />
+              <span class="text-[11px] font-mono-receipt text-[#8B7B6E] ml-1">min</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Primary Action -->
+        <button
+          id="startBrewBtn"
+          type="button"
+          class="w-full py-3.5 px-6 rounded-xl bg-[#2B211C] hover:bg-[#3D2F28] active:scale-[0.995] text-[#F6F1E7] font-mono-receipt text-xs sm:text-sm tracking-[0.14em] uppercase transition-all shadow-sm flex items-center justify-center gap-2.5"
+        >
+          <span>Print Receipt &amp; Brew</span>
+          <svg class="w-4 h-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+        </button>
+      </div>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- STEP 2: RECEIPT PRINTING & BREW COUNTER VIEW              -->
+    <!-- ========================================================= -->
+    <main id="brewView" class="hidden w-full max-w-3xl">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-10 items-center">
+
+        <!-- Left Column: Thermal Paper Receipt -->
+        <div class="md:col-span-5 flex justify-center">
+          <div id="receiptCard" class="receipt-paper w-full max-w-[270px] px-5 py-6 text-[#2B211C] font-mono-receipt relative">
+            <!-- Header -->
+            <div class="text-center pb-3 border-b border-dashed border-[#CBBFAD]">
+              <p class="text-xs font-medium tracking-[0.22em] uppercase">QUIET BREW</p>
+              <p id="receiptOrderNum" class="text-[10px] text-[#7A6A5E] mt-1 tracking-widest">ORDER #001</p>
+            </div>
+
+            <!-- Date & Time -->
+            <div class="flex justify-between text-[10px] text-[#7A6A5E] py-2.5 border-b border-dashed border-[#CBBFAD]">
+              <span id="receiptDate">--</span>
+              <span id="receiptStartTime">--:--</span>
+            </div>
+
+            <!-- Order Item -->
+            <div class="py-3.5 border-b border-dashed border-[#CBBFAD]">
+              <div class="flex justify-between items-baseline text-xs font-medium">
+                <span id="receiptDrinkName">Vietnamese Iced Latte</span>
+                <span>1x</span>
+              </div>
+              <ul id="receiptAddons" class="mt-2 space-y-1 text-[10px] text-[#6E5E52]">
+                <!-- Populated by JS -->
+              </ul>
+            </div>
+
+            <!-- Duration & Finish -->
+            <div class="py-3 space-y-1.5 text-[11px] border-b border-dashed border-[#CBBFAD]">
+              <div class="flex justify-between">
+                <span class="text-[#7A6A5E]">FOCUS TIME</span>
+                <span id="receiptDuration" class="font-medium">25 MIN</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-[#7A6A5E]">SIPPING BREAK</span>
+                <span id="receiptBreak" class="font-medium">5 MIN</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-[#7A6A5E]">READY AT</span>
+                <span id="receiptFinishTime">--:--</span>
+              </div>
+            </div>
+
+            <!-- Minimal Barcode & Footer -->
+            <div class="pt-4 text-center">
+              <div class="barcode w-4/5 mx-auto mb-2"></div>
+              <p class="text-[9px] tracking-[0.18em] text-[#8B7B6E] uppercase">Steeping quietly</p>
+            </div>
+
+            <!-- Subtle READY stamp (shown at 100%) -->
+            <div
+              id="receiptReadyStamp"
+              class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 border-2 border-[#8C5A3C] text-[#8C5A3C] bg-[#FCF9F2]/90 px-3 py-1 rounded text-xs font-medium tracking-[0.25em] uppercase pointer-events-none"
+            >
+              READY
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Serene Brew Area -->
+        <div class="md:col-span-7 flex flex-col items-center">
+          <!-- Main Glass + Circular Progress Ring Container -->
+          <div id="mainGlassStage" class="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center">
+            <!-- Live SVG injected & updated by JS -->
+          </div>
+
+          <!-- Remaining Time & Status -->
+          <div class="mt-4 text-center">
+            <div id="timerDisplay" class="font-mono-receipt text-3xl sm:text-4xl font-light tracking-wider text-[#2B211C]">
+              25:00
+            </div>
+            <p id="brewStatusText" class="text-[11px] font-mono-receipt uppercase tracking-[0.2em] text-[#8B7B6E] mt-1">
+              Brewing
+            </p>
+          </div>
+
+          <!-- Minimal Controls -->
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              id="pauseResumeBtn"
+              type="button"
+              class="px-4 py-2 rounded-full border border-[#D4C8B6] bg-[#FBF8F1] hover:border-[#8C5A3C] text-xs font-mono-receipt text-[#2B211C] transition-colors min-w-[92px]"
+            >
+              Pause
+            </button>
+
+            <button
+              id="addFiveBtn"
+              type="button"
+              class="px-3.5 py-2 rounded-full border border-[#DDD3C3] bg-transparent hover:bg-[#EFE8DA]/70 text-xs font-mono-receipt text-[#5C4B42] transition-colors"
+              title="Add 5 minutes"
+            >
+              +5m
+            </button>
+
+            <button
+              id="takeBreakBtn"
+              type="button"
+              class="px-3.5 py-2 rounded-full border border-[#C5CEBE] bg-[#F2F5EF] hover:border-[#7D8E74] text-xs font-mono-receipt text-[#4E5E47] transition-colors"
+            >
+              Take Break
+            </button>
+
+            <button
+              id="resumeFocusBtn"
+              type="button"
+              class="hidden px-3.5 py-2 rounded-full border border-[#C5CEBE] bg-[#F2F5EF] hover:border-[#7D8E74] text-xs font-mono-receipt text-[#4E5E47] transition-colors"
+            >
+              Resume Focus
+            </button>
+
+            <button
+              id="newOrderBtn"
+              type="button"
+              class="px-3.5 py-2 rounded-full border border-[#DDD3C3] bg-transparent hover:bg-[#EFE8DA]/70 text-xs font-mono-receipt text-[#5C4B42] transition-colors"
+            >
+              New Order
+            </button>
+          </div>
+
+          <!-- Smooth Break Transition Prompt (shown when focus finishes with a break scheduled) -->
+          <div
+            id="breakPromptBar"
+            class="hidden mt-4 px-4 py-2.5 rounded-xl border border-[#C5CEBE] bg-[#F2F5EF]/90 flex items-center gap-3 animate-fade-in"
+          >
+            <span class="text-xs font-mono-receipt text-[#4E5E47]">Coffee is ready.</span>
+            <button
+              id="startBreakPromptBtn"
+              type="button"
+              class="px-3 py-1 rounded-full bg-[#617558] hover:bg-[#506348] text-[#F6F1E7] text-[11px] font-mono-receipt transition-colors"
+            >
+              Start Break
+            </button>
+            <button
+              id="skipBreakPromptBtn"
+              type="button"
+              class="text-[11px] font-mono-receipt text-[#7A6A5E] hover:text-[#2B211C] transition-colors"
+            >
+              Skip
+            </button>
+          </div>
+
+          <!-- Pop Out Mini Widget CTA -->
+          <div class="mt-5 flex flex-col items-center">
+            <button
+              id="popOutBtn"
+              type="button"
+              class="flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#2B211C] hover:bg-[#3D2F28] text-[#F6F1E7] text-xs font-mono-receipt tracking-wider transition-all shadow-sm"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <rect x="12" y="6" width="6" height="6" rx="1" fill="currentColor" stroke="none" />
+              </svg>
+              <span id="popOutBtnText">Pop Out Mini Widget</span>
+            </button>
+            <p id="widgetHint" class="text-[11px] text-[#8B7B6E] mt-2 text-center max-w-xs min-h-[16px]"></p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- TIER 3 FALLBACK: PINNED TOP-RIGHT MINI SQUARE WIDGET      -->
+  <!-- ========================================================= -->
+  <div
+    id="pinnedMiniWidget"
+    class="hidden fixed top-3 right-3 z-50 w-[125px] h-[125px] rounded-2xl border border-[#DDD3C3] bg-[#F6F1E7] shadow-[0_12px_32px_-8px_rgba(43,33,28,0.22)] flex items-center justify-center group overflow-hidden select-none"
+  >
+    <div id="pinnedMiniSvgHost" class="w-full h-full flex items-center justify-center p-1"></div>
+
+    <!-- Subtle Hover Overlay -->
+    <div class="absolute inset-0 bg-[#F6F1E7]/82 backdrop-blur-[1px] opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1">
+      <span id="pinnedMiniTime" class="font-mono-receipt text-[11px] font-medium text-[#2B211C]">25:00</span>
+      <div class="flex items-center gap-1">
+        <button
+          id="pinnedPauseBtn"
+          type="button"
+          class="px-1.5 py-0.5 rounded-full bg-[#2B211C] text-[#F6F1E7] text-[9px] font-mono-receipt"
+        >
+          Pause
+        </button>
+        <button
+          id="pinnedExpandBtn"
+          type="button"
+          class="px-1.5 py-0.5 rounded-full border border-[#CBBFAD] bg-[#FBF8F1] text-[#2B211C] text-[9px] font-mono-receipt"
+        >
+          Expand
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden elements for Tier 2 Canvas -> Video Picture-in-Picture Fallback -->
+  <canvas id="pipCanvas" width="250" height="250" class="hidden"></canvas>
+  <video id="pipVideo" muted playsinline class="hidden"></video>
+
+  <script src="app.js"></script>
+</body>
+</html>
